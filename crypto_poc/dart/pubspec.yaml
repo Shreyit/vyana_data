@@ -1,0 +1,7 @@
+name: vyana_crypto_poc
+description: Phone-side reference for Vyana data encryption (spec v1).
+publish_to: none
+environment:
+  sdk: ^3.0.0
+dependencies:
+  cryptography: ^2.7.0

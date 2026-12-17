@@ -1,0 +1,16 @@
+certs/
+lake/
+.sim_devices/
+target/
+dbt/target/
+dbt/logs/
+dbt/*.duckdb
+*.duckdb
+*.duckdb.wal
+opencode.json
+
+# Local profiles, generated dashboard exports and test audit output
+/.sim_devices*/
+/dbt/.user.yml
+/forget_audit.log
+/infra/grafana/dashboards/Vyana*Live vitals-*.json

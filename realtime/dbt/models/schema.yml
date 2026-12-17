@@ -1,0 +1,272 @@
+version: 2
+
+models:
+  - name: stg_vitals
+    description: "One vital reading per installation, timestamp, and metric."
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [ts, iid, metric]
+    columns:
+      - name: ts
+        description: "Start time of the reading or interval. UTC timestamp with microsecond precision."
+        data_tests:
+          - not_null
+      - name: iid
+        description: "UUID of the app installation that reported the data."
+        data_tests:
+          - not_null
+      - name: metric
+        description: "Reading type reported by the device."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [hr, hrv, spo2, resp]
+      - name: hr_bpm
+        description: "Heart rate in beats per minute for heart rate readings."
+      - name: hrv_rmssd_ms
+        description: "Heart rate variability measured as RMSSD in milliseconds for HRV readings."
+      - name: spo2_pct
+        description: "Peripheral oxygen saturation as a percent from 0 to 100 for SpO2 readings."
+      - name: resp_brpm
+        description: "Respiratory rate in breaths per minute for respiration readings."
+      - name: seq
+        description: "Per-install sequence number of the sealed container that carried the reading."
+        data_tests:
+          - not_null
+      - name: received_at
+        description: "Time the decrypt worker received the container. UTC timestamp with microsecond precision."
+        data_tests:
+          - not_null
+
+  - name: stg_steps
+    description: "One step interval per installation and start timestamp."
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [ts, iid]
+    columns:
+      - name: ts
+        description: "Start time of the reading or interval. UTC timestamp with microsecond precision."
+        data_tests:
+          - not_null
+      - name: iid
+        description: "UUID of the app installation that reported the data."
+        data_tests:
+          - not_null
+      - name: step_count
+        description: "Number of steps recorded during the interval."
+        data_tests:
+          - not_null
+      - name: duration_s
+        description: "Length of the step interval in seconds."
+        data_tests:
+          - not_null
+      - name: seq
+        description: "Per-install sequence number of the sealed container that carried the reading."
+        data_tests:
+          - not_null
+      - name: received_at
+        description: "Time the decrypt worker received the container. UTC timestamp with microsecond precision."
+        data_tests:
+          - not_null
+
+  - name: stg_sleep
+    description: "One reported sleep stage interval per installation and start timestamp."
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [ts, iid]
+    columns:
+      - name: ts
+        description: "Start time of the reading or interval. UTC timestamp with microsecond precision."
+        data_tests:
+          - not_null
+      - name: iid
+        description: "UUID of the app installation that reported the data."
+        data_tests:
+          - not_null
+      - name: end_ts
+        description: "Exclusive end time of the sleep stage. UTC timestamp with microsecond precision."
+        data_tests:
+          - not_null
+      - name: stage
+        description: "Sleep stage reported for the interval."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [awake, light, deep, rem]
+      - name: seq
+        description: "Per-install sequence number of the sealed container that carried the reading."
+        data_tests:
+          - not_null
+      - name: received_at
+        description: "Time the decrypt worker received the container. UTC timestamp with microsecond precision."
+        data_tests:
+          - not_null
+
+  - name: stg_sessions
+    description: "One completed practice session per installation and start timestamp."
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [ts, iid]
+    columns:
+      - name: ts
+        description: "Start time of the reading or interval. UTC timestamp with microsecond precision."
+        data_tests:
+          - not_null
+      - name: iid
+        description: "UUID of the app installation that reported the data."
+        data_tests:
+          - not_null
+      - name: end_ts
+        description: "End time of the practice session. UTC timestamp with microsecond precision."
+        data_tests:
+          - not_null
+      - name: kind
+        description: "Type of practice completed during the session."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [breathwork, meditation, yoga]
+      - name: name
+        description: "Display name of the practice session."
+      - name: seq
+        description: "Per-install sequence number of the sealed container that carried the reading."
+        data_tests:
+          - not_null
+      - name: received_at
+        description: "Time the decrypt worker received the container. UTC timestamp with microsecond precision."
+        data_tests:
+          - not_null
+
+  - name: stg_devices
+    description: "One registration per installation and registration timestamp."
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [ts, iid]
+    columns:
+      - name: ts
+        description: "Time the key service registered the device. UTC timestamp with microsecond precision."
+        data_tests:
+          - not_null
+      - name: iid
+        description: "UUID of the app installation that reported the data."
+        data_tests:
+          - not_null
+      - name: kv
+        description: "Version of the device encryption key."
+        data_tests:
+          - not_null
+      - name: consent
+        description: "JSON-encoded list of data-use purposes selected when the device registered."
+
+  - name: fct_daily_user_vitals
+    description: "Daily vital and step summaries per installation based on UTC dates."
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [iid, day]
+    columns:
+      - name: iid
+        description: "UUID of the app installation that reported the data."
+        data_tests:
+          - not_null
+      - name: day
+        description: "UTC calendar date of the reading or interval start."
+        data_tests:
+          - not_null
+      - name: resting_hr_bpm
+        description: "10th percentile of reported heart rate readings, in beats per minute. This is an estimate of resting heart rate."
+      - name: mean_hr_bpm
+        description: "Average of reported heart rate readings in beats per minute."
+      - name: mean_hrv_rmssd_ms
+        description: "Average reported HRV RMSSD in milliseconds."
+      - name: mean_spo2_pct
+        description: "Average reported oxygen saturation as a percent from 0 to 100."
+      - name: mean_resp_brpm
+        description: "Average reported respiratory rate in breaths per minute."
+      - name: total_steps
+        description: "Sum of steps in intervals that started on this date. Null when there were no step intervals."
+
+  - name: fct_sleep_nights
+    description: "Sleep stage totals per installation and UTC noon-to-noon window. Stages spanning noon contribute to both windows."
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [iid, night_date]
+    columns:
+      - name: iid
+        description: "UUID of the app installation that reported the data."
+        data_tests:
+          - not_null
+      - name: night_date
+        description: "Date of the end of the sleep window, which runs from noon UTC to noon UTC."
+        data_tests:
+          - not_null
+      - name: total_sleep_minutes
+        description: "Total recorded minutes in light, deep, and REM sleep."
+      - name: deep_minutes
+        description: "Recorded minutes in deep sleep."
+      - name: rem_minutes
+        description: "Recorded minutes in rapid eye movement sleep."
+      - name: light_minutes
+        description: "Recorded minutes in light sleep."
+      - name: awake_minutes
+        description: "Recorded minutes awake within reported intervals."
+      - name: sleep_efficiency_pct
+        description: "Minutes asleep divided by recorded asleep and awake minutes, as a percent from 0 to 100."
+
+  - name: fct_sessions_daily
+    description: "Daily practice totals per installation and kind, grouped by the UTC session start date."
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [iid, day, kind]
+    columns:
+      - name: iid
+        description: "UUID of the app installation that reported the data."
+        data_tests:
+          - not_null
+      - name: day
+        description: "UTC calendar date of the reading or interval start."
+        data_tests:
+          - not_null
+      - name: kind
+        description: "Type of practice completed during the session."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [breathwork, meditation, yoga]
+      - name: session_count
+        description: "Number of sessions of this kind beginning on this date."
+      - name: session_minutes
+        description: "Combined duration in minutes of sessions beginning on this date."
+
+  - name: fct_user_features_7d
+    description: "Features per installation and observed date with vitals, steps, or sleep. Rolling windows use UTC calendar dates."
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [iid, day]
+    columns:
+      - name: iid
+        description: "UUID of the app installation that reported the data."
+        data_tests:
+          - not_null
+      - name: day
+        description: "UTC observation date and last date of the seven-day feature window."
+        data_tests:
+          - not_null
+      - name: hrv_trend_ms_per_day
+        description: "Linear regression slope of daily mean HRV RMSSD over the last seven calendar dates in milliseconds per day. Null when fewer than two dates have HRV."
+      - name: sleep_debt_minutes_7d
+        description: "Sum of each observed night's shortfall below 480 minutes over the last seven calendar dates. Missing nights contribute no estimate. An empty window yields null."
+      - name: resting_hr_delta_bpm
+        description: "Current resting heart rate minus the average daily resting heart rate from the previous 28 calendar dates, in beats per minute. Null if the current value or baseline is unavailable."

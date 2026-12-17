@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="372" viewBox="0 0 1000 372" role="img" aria-labelledby="title desc">
+  <title id="title">Vyana Test 2 flow map</title>
+  <desc id="desc">Start from a clean local stack, verify live ingestion, generate two days of history, export closed hours, build and test dbt models, restart the worker and check recovery. Device deletion remains pending.</desc>
+  <style>
+    text { font-family: system-ui, sans-serif; fill: #e9f1f5; }
+    .heading { font-size: 26px; font-weight: 700; }
+    .label { font-size: 16px; font-weight: 650; }
+    .detail { font-size: 12px; fill: #b5c8d4; }
+    .pending { font-size: 12px; fill: #f6d089; }
+    .card { fill: #182a37; stroke: #355565; }
+    @media (prefers-reduced-motion: reduce) { .pulse { display: none; } }
+  </style>
+  <rect width="1000" height="372" rx="24" fill="#101d28"/>
+  <text class="heading" fill="#e9f1f5" font-size="26" x="36" y="45">Test 2 flow</text>
+  <text class="detail" fill="#b5c8d4" font-size="12" x="36" y="70">Clean start and end-to-end verification on the local stack</text>
+  <rect x="228" y="132" width="41" height="2" fill="#6e93a5"/>
+  <polygon fill="#6e93a5" points="276,133 268,137 268,129"/>
+  <rect x="471" y="132" width="41" height="2" fill="#6e93a5"/>
+  <polygon fill="#6e93a5" points="519,133 511,137 511,129"/>
+  <rect x="714" y="132" width="41" height="2" fill="#6e93a5"/>
+  <polygon fill="#6e93a5" points="762,133 754,137 754,129"/>
+  <rect x="859" y="168" width="2" height="51" fill="#6e93a5"/>
+  <polygon fill="#6e93a5" points="860,226 856,218 864,218"/>
+  <rect x="722" y="260" width="41" height="2" fill="#6e93a5"/>
+  <polygon fill="#6e93a5" points="714,261 722,257 722,265"/>
+  <rect x="479" y="260" width="41" height="2" fill="#6e93a5"/>
+  <polygon fill="#6e93a5" points="471,261 479,257 479,265"/>
+  <g text-anchor="middle">
+    <rect class="card" x="33" y="98" width="195" height="70" rx="12"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="130" y="126">Clean start</text>
+    <text class="detail" fill="#b5c8d4" font-size="12" x="130" y="149">Docker and database bootstrap</text>
+    <rect class="card" x="276" y="98" width="195" height="70" rx="12"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="373" y="126">Verify live ingestion</text>
+    <text class="detail" fill="#b5c8d4" font-size="12" x="373" y="149">Five phones and both dashboards</text>
+    <rect class="card" x="519" y="98" width="195" height="70" rx="12"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="616" y="126">Backfill two days</text>
+    <text class="detail" fill="#b5c8d4" font-size="12" x="616" y="149">293 MQTT acknowledgements</text>
+    <rect class="card" x="762" y="98" width="195" height="70" rx="12"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="859" y="126">Export history</text>
+    <text class="detail" fill="#b5c8d4" font-size="12" x="859" y="149">48 closed UTC hours</text>
+    <rect class="card" x="762" y="226" width="195" height="70" rx="12"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="859" y="254">Build DuckDB tables</text>
+    <text class="detail" fill="#b5c8d4" font-size="12" x="859" y="277">9 models and 50 tests</text>
+    <rect class="card" x="519" y="226" width="195" height="70" rx="12"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="616" y="254">Restart the worker</text>
+    <text class="detail" fill="#b5c8d4" font-size="12" x="616" y="277">95 batches in first log window</text>
+    <rect x="276" y="226" width="195" height="70" rx="12" fill="#332c20" stroke="#9c7b48"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="373" y="254">Verify device deletion</text>
+    <text class="pending" fill="#f6d089" font-size="12" x="373" y="277">Pending · 40,896 vital rows before</text>
+  </g>
+  <circle class="pulse" r="4.5" fill="#78e5ce" aria-hidden="true">
+    <animateMotion dur="9s" repeatCount="indefinite" path="M228 133H860V226V261H519H471"/>
+  </circle>
+</svg>

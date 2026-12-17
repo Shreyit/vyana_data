@@ -1,0 +1,62 @@
+# Local test stack. Every port is bound to 127.0.0.1 only.
+# The Python services (key service, decrypt worker, simulator, archiver) run on the host with `uv run`.
+name: vyana-rt
+
+services:
+  nats:
+    image: nats:2-alpine
+    command: ["-c", "/etc/nats/nats.conf"]
+    ports:
+      - "127.0.0.1:4222:4222"   # internal services
+      - "127.0.0.1:8883:8883"   # phones: MQTT over TLS
+      - "127.0.0.1:8222:8222"   # monitoring
+    volumes:
+      - ./infra/nats/nats.conf:/etc/nats/nats.conf:ro
+      - ./certs:/certs:ro
+      - nats-data:/data
+    restart: unless-stopped
+
+  questdb:
+    image: questdb/questdb:latest
+    environment:
+      QDB_TELEMETRY_ENABLED: "false"
+      # Tables are created only from our schema (vyana_rt/questdb_schema.py), never guessed from
+      # incoming rows. This also keeps `vyana-forget` table swaps safe.
+      QDB_LINE_AUTO_CREATE_NEW_TABLES: "false"
+    ports:
+      - "127.0.0.1:9000:9000"   # console, SQL over HTTP, ILP over HTTP
+      - "127.0.0.1:8812:8812"   # Postgres wire
+    volumes:
+      - questdb-data:/var/lib/questdb
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana-oss:latest
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on: [questdb, prometheus]
+    restart: unless-stopped
+
+volumes:
+  nats-data:
+  questdb-data:
+  grafana-data:

@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="430" viewBox="0 0 1000 430" role="img" aria-labelledby="title desc">
+  <title id="title">Vyana data workflow</title>
+  <desc id="desc">Simulated phones seal readings and send them to JetStream over MQTT and TLS. The worker gets a key from the key service and writes validated data to QuestDB, with a separate live NATS feed. Grafana reads QuestDB, and the archiver writes Parquet for dbt and DuckDB.</desc>
+  <style>
+    text { font-family: system-ui, sans-serif; fill: #e9f1f5; }
+    .heading { font-size: 26px; font-weight: 700; }
+    .label { font-size: 16px; font-weight: 650; }
+    .detail { font-size: 12px; fill: #adc4d1; }
+    .card { fill: #182a37; stroke: #355565; }
+    .store { fill: #153335; stroke: #438779; }
+    @media (prefers-reduced-motion: reduce) { .pulse { display: none; } }
+  </style>
+  <rect width="1000" height="430" rx="24" fill="#101d28"/>
+  <text class="heading" fill="#e9f1f5" font-size="26" x="36" y="45">Vyana data workflow</text>
+  <text class="detail" fill="#b5c8d4" font-size="12" x="36" y="70">Encrypted ingestion, live readings and historical analysis</text>
+
+  <rect x="200" y="168" width="65" height="2" fill="#6e93a5"/>
+  <polygon fill="#6e93a5" points="272,169 264,173 264,165"/>
+  <rect x="442" y="168" width="66" height="2" fill="#6e93a5"/>
+  <polygon fill="#6e93a5" points="515,169 507,173 507,165"/>
+  <rect x="685" y="168" width="66" height="2" fill="#6e93a5"/>
+  <polygon fill="#6e93a5" points="758,169 750,173 750,165"/>
+  <rect x="599" y="107" width="2" height="16" fill="#6e93a5"/>
+  <polygon fill="#6e93a5" points="600,130 596,122 604,122"/>
+  <rect x="572" y="204" width="2" height="38" fill="#6e93a5"/>
+  <rect x="427" y="240" width="147" height="2" fill="#6e93a5"/>
+  <rect x="426" y="241" width="2" height="16" fill="#6e93a5"/>
+  <polygon fill="#6e93a5" points="427,264 423,256 431,256"/>
+  <rect x="849" y="204" width="2" height="32" fill="#6e93a5"/>
+  <rect x="762" y="234" width="89" height="2" fill="#6e93a5"/>
+  <rect x="761" y="235" width="2" height="22" fill="#6e93a5"/>
+  <polygon fill="#6e93a5" points="762,264 758,256 766,256"/>
+  <rect x="867" y="204" width="2" height="32" fill="#6e93a5"/>
+  <rect x="868" y="234" width="51" height="2" fill="#6e93a5"/>
+  <rect x="917" y="235" width="2" height="22" fill="#6e93a5"/>
+  <polygon fill="#6e93a5" points="918,264 914,256 922,256"/>
+  <rect x="917" y="327" width="2" height="35" fill="#6e93a5"/>
+  <rect x="648" y="360" width="271" height="2" fill="#6e93a5"/>
+  <polygon fill="#6e93a5" points="640,361 648,357 648,365"/>
+  <rect x="421" y="360" width="55" height="2" fill="#6e93a5"/>
+  <polygon fill="#6e93a5" points="413,361 421,357 421,365"/>
+
+  <text class="detail" fill="#b5c8d4" font-size="12" x="235" y="129" text-anchor="middle">MQTT + TLS</text>
+  <g text-anchor="middle">
+    <rect class="card" x="32" y="130" width="168" height="74" rx="12"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="116" y="161">Phone simulator</text>
+    <text class="detail" fill="#b5c8d4" font-size="12" x="116" y="183">Seal readings and queue</text>
+    <rect class="store" x="272" y="130" width="170" height="74" rx="12"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="357" y="161">NATS JetStream</text>
+    <text class="detail" fill="#b5c8d4" font-size="12" x="357" y="183">Keep encrypted batches</text>
+    <rect class="card" x="515" y="130" width="170" height="74" rx="12"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="600" y="161">Decrypt worker</text>
+    <text class="detail" fill="#b5c8d4" font-size="12" x="600" y="183">Open, validate and write</text>
+    <rect class="card" x="532" y="55" width="136" height="52" rx="10"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="600" y="86">Key service</text>
+    <rect class="store" x="758" y="130" width="184" height="74" rx="12"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="850" y="161">QuestDB</text>
+    <text class="detail" fill="#b5c8d4" font-size="12" x="850" y="183">Live time-series rows</text>
+    <rect class="card" x="355" y="264" width="144" height="63" rx="11"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="427" y="291">NATS live feed</text>
+    <text class="detail" fill="#b5c8d4" font-size="12" x="427" y="311">Validated readings</text>
+    <rect class="card" x="697" y="264" width="130" height="63" rx="11"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="762" y="291">Grafana</text>
+    <text class="detail" fill="#b5c8d4" font-size="12" x="762" y="311">Live vitals</text>
+    <rect class="card" x="851" y="264" width="134" height="63" rx="11"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="918" y="291">Hourly archiver</text>
+    <text class="detail" fill="#b5c8d4" font-size="12" x="918" y="311">Closed UTC hours</text>
+    <rect class="store" x="475" y="335" width="165" height="53" rx="11"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="557" y="367">Parquet lake</text>
+    <rect class="store" x="239" y="335" width="174" height="53" rx="11"/>
+    <text class="label" fill="#e9f1f5" font-size="16" x="326" y="367">dbt + DuckDB</text>
+  </g>
+  <circle class="pulse" r="4.5" fill="#78e5ce" aria-hidden="true">
+    <animateMotion dur="6s" repeatCount="indefinite" path="M200 169H272H442H515H685H758"/>
+  </circle>
+  <circle class="pulse" r="4.5" fill="#78e5ce" aria-hidden="true">
+    <animateMotion dur="5s" repeatCount="indefinite" path="M868 204V235H918V264V327V361H640H475H413"/>
+  </circle>
+</svg>

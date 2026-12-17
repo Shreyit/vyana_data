@@ -1,0 +1,12 @@
+name: vyana
+version: 1.0.0
+config-version: 2
+profile: vyana
+flags:
+  send_anonymous_usage_stats: false
+models:
+  vyana:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

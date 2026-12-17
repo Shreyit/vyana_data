@@ -1,0 +1,18 @@
+version: 2
+
+sources:
+  - name: lake
+    description: "Closed UTC hours exported from QuestDB as Parquet."
+    config:
+      external_location: "read_parquet('{{ env_var('VYANA_LAKE_DIR', '../lake') | replace(\"'\", \"''\") }}/{name}/**/*.parquet', hive_partitioning=true)"
+    tables:
+      - name: vitals
+        description: "Heart rate, heart rate variability, oxygen saturation, and respiration readings."
+      - name: steps
+        description: "Step counts measured over intervals."
+      - name: sleep
+        description: "Reported sleep stage intervals."
+      - name: sessions
+        description: "Completed breathwork, meditation, and yoga sessions."
+      - name: devices
+        description: "Device registrations and their recorded consent choices."

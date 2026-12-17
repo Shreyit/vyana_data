@@ -1,0 +1,8 @@
+vyana:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: vyana.duckdb
+      schema: main
+      threads: 4
