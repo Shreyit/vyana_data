@@ -28,15 +28,15 @@ git diff --cached --name-only
 
 `git add` stages the source and documentation for the first commit, including the three screenshots and two SVGs. `--` separates options from paths. The cached diff lists what the commit will contain.
 
-Local certificates, organization dev keys, simulator profiles and SQLite outboxes, the Parquet lake, DuckDB files, and the deletion audit log should stay local. The supplied screenshots show simulated readings and some browser UI. The example below creates a private repository.
+Local certificates, organization dev keys, simulator profiles and SQLite outboxes, the Parquet lake, DuckDB files, and the deletion audit log should stay local. The screenshots show simulated readings and some browser UI. Review them before publishing, since anyone can view the public repository.
 
 ## 3. Commit and push
 
 ```sh
 git commit -m "Add Vyana realtime pipeline and Test 2 documentation"
-gh repo create vyana_data --private --source=. --remote=origin --push
+gh repo create vyana_data --public --source=. --remote=origin --push
 ```
 
-`git commit` stores the staged files in local history. `gh repo create` creates the private repository, adds it as `origin`, and pushes the commit. Use `OWNER/vyana_data` if it belongs under a GitHub organization. If the remote already exists and `origin` points to it, run `git push -u origin main` after committing.
+`git commit` stores the staged files in local history. `gh repo create` creates the public repository, adds it as `origin`, and pushes the commit. Use `OWNER/vyana_data` if it belongs under a GitHub organization. If the public remote already exists and `origin` points to it, run `git push -u origin main` after committing.
 
 Verify the remote with `gh repo view --web`. Open `realtime/README.md` and check the screenshots and SVGs. The diagrams have readable static labels even when the viewer suppresses animation. [GitHub CLI documentation](https://cli.github.com/manual/gh_repo_create)

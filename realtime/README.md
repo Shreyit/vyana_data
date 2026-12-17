@@ -6,8 +6,17 @@ Run the encrypted Vyana ingest pipeline on one machine. Simulated phones send he
 
 - [Test 2 runbook](docs/TEST-2.md) covers the reset, commands, expected output, and verification queries.
 - [Architecture and operating notes](docs/ARCHITECTURE.md) explain the tools and system boundaries.
-- [First GitHub push](docs/PUBLISH.md) covers staging, committing, and creating a private remote.
+- [Encryption and decryption](docs/ENCRYPTION.md) shows how a phone registers its key and how the worker opens a sealed batch.
+- [First GitHub push](docs/PUBLISH.md) covers staging, committing, and creating a public remote.
 - [Contracts](CONTRACTS.md), [stack inventory](../docs/STACK.md), and [workflow rationale](../docs/WORKFLOW.md) provide the design references.
+
+## How readings are encrypted and decrypted
+
+| Step | Method | What happens |
+| --- | --- | --- |
+| **Register the phone** | X25519 → HKDF-SHA256 → AES-256-GCM | The phone creates a random device encryption key. It uses the organization's public key and an ephemeral X25519 key to derive a temporary wrapping key, then encrypts the device key. The key service uses the organization's private key to derive the same wrapping key and open the registration. |
+| **Send a batch** | JSON → gzip → AES-256-GCM → MQTT over TLS | The phone compresses a batch and encrypts it with the device key and a fresh nonce. The device ID, key version, sequence number, reading type, and sealing time stay readable in the envelope and are authenticated during decryption. JetStream stores the encrypted batch. |
+| **Read the batch** | AES-GCM verification → decompress → validate → QuestDB | The worker fetches the device key and checks the authentication tag. If the ciphertext or authenticated header changed, the check fails. After a successful check, the worker decompresses the JSON, validates the readings, and writes them to QuestDB. |
 
 ## Quick start
 
