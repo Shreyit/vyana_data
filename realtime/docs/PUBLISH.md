@@ -26,7 +26,7 @@ git diff --cached --stat
 git diff --cached --name-only
 ```
 
-`git add` stages the source and documentation for the first commit, including the three screenshots and two SVGs. `--` separates options from paths. The cached diff lists what the commit will contain.
+`git add` stages the source and documentation for the first commit, including the screenshots and two SVGs. `--` separates options from paths. The cached diff lists what the commit will contain.
 
 Local certificates, organization dev keys, simulator profiles and SQLite outboxes, the Parquet lake, DuckDB files, and the deletion audit log should stay local. The screenshots show simulated readings and some browser UI. Review them before publishing, since anyone can view the public repository.
 

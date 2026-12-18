@@ -55,10 +55,6 @@ Open [Grafana](http://localhost:3000/) and choose **Dashboards → Vyana**. Open
 
 ![Grafana Live vitals with six recent devices and populated sleep and practice panels](docs/assets/grafana-live-vitals.png)
 
-**Pipeline health** shows the worker’s message outcomes, write rates, latency percentiles, and registrations as scraped by Prometheus.
-
-![Grafana Pipeline health with message rates, latency, writes and registrations](docs/assets/grafana-pipeline-health.png)
-
 **QuestDB** shows the individual rows behind the charts. `iid` identifies a simulated installation, and timestamps ending in `Z` use UTC.
 
 ![QuestDB showing five simulated devices sampled at each of two timestamps five seconds apart](docs/assets/questdb-vitals.png)

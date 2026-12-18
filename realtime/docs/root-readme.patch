@@ -1,0 +1,28 @@
+--- a/README.md
++++ b/README.md
+@@ -7,3 +7,25 @@
+ | `docs/WORKFLOW.md` | The real-time workflow, stage by stage, with the reasoning for each choice |
+ | `crypto_poc/` | Encryption proof of concept: phone side (Dart) and server side (Python), dev keys and tests |
+ | `realtime/` | The local test of the whole pipeline: simulated phones → NATS → decrypt → QuestDB/Grafana → Parquet/dbt |
++
++Start with the [real-time pipeline README](realtime/README.md) or follow the [full Test 2 runbook](realtime/docs/TEST-2.md).
++
++## Planned work
++
++| What | Tools | How Vyana would use them |
++| --- | --- | --- |
++| Automatic scheduling | Dagster | Run the hourly archive and dbt builds with retries, logs, and run history. |
++| Predictions | LightGBM, MLflow, Evidently | Train on the daily feature tables, track and version experiments, and monitor changes in data or model quality. |
++| AI access | Scoped query tools via MCP, local model via Ollama or llama.cpp | Give an assistant access to authorized summaries, such as a device owner's weekly trends. |
++| Backups | restic | Store encrypted, versioned backups and test restoring them. |
++| Hardware-protected decryption | AMD SEV-SNP or Intel TDX, Confidential Containers, Trustee, OpenBao | Run sensitive services in a hardware-isolated environment, verify that environment before releasing secrets, and manage the keys. |
++
++The local stack can be self-hosted. NATS, QuestDB, Prometheus, and dbt-oss use Apache-2.0. DuckDB and Polars use MIT. Grafana uses AGPL-3.0.
++
++## Encryption and decryption
++
++A phone installation generates a random 32-byte device encryption key (DEK) and sends a wrapped copy during registration. To wrap it, the phone uses an ephemeral X25519 key and the organization's public key to derive a shared secret. HKDF-SHA256 derives the wrapping key, and AES-256-GCM encrypts and authenticates the DEK. The key service derives the same wrapping key with the organization's private key and unwraps the DEK.
++
++For readings, the phone encodes a batch as JSON, compresses it with gzip, and encrypts it with AES-256-GCM using the DEK and a fresh nonce. It sends the sealed envelope over MQTT with TLS. JetStream retains the sealed bytes. The worker checks the topic, obtains the DEK, verifies the authentication tag and header, then decompresses and validates the readings before writing them to QuestDB.
++
++See the [encryption workflow](realtime/docs/ENCRYPTION.md) for the keys, envelope fields, and checks.
