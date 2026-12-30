@@ -56,6 +56,47 @@ uv run vyana-replay $FILE --pair 'vyana://pair?u=...' --name ring2 --shift-to-no
 
 How the ring maps to the pipeline, and every discrepancy found, is in [`../docs/APP_INTEGRATION.md`](../docs/APP_INTEGRATION.md). The Dart version for the app is in [`../app_bridge`](../app_bridge).
 
+### Test it yourself
+
+About 10 minutes, on one computer, using the real ring capture. No phone is needed.
+
+1. **Check the stack is up:** `docker compose ps`. All 7 services should say "Up". If not, run `docker compose up -d`.
+2. **Get a pairing code for this computer:**
+   ```sh
+   docker compose run --rm setup pair --host 127.0.0.1
+   ```
+   Copy the `vyana://pair?u=...` line it prints. It works as the upload password.
+3. **Send the capture the way the app would.** Keep the single quotes, or the shell splits the code at each `&`:
+   ```sh
+   FILE=../../vyana_app/test/fixtures_real_history.json
+   uv run vyana-replay $FILE --name mytest --pair 'vyana://pair?u=...'
+   ```
+   Expect `readings_sent: 2220`, `containers: 10`, `stored: 10`, `rejected_by_ingest: 0`.
+4. **Run the same command again.** Only the last 2 days are sent again (about 105 readings), and `stored` still equals `containers`.
+5. **Check for duplicates.** In [QuestDB](http://localhost:9000/), with the `iid` from step 3:
+   ```sql
+   select count() from vitals where iid = '<iid>';
+   ```
+   Do the same for `sleep`, `steps`, `blood_pressure` and `biomarkers`. Expect 1,153, 598, 271, 263 and 446, the same after step 4 as before it.
+6. **Check a wrong code is refused.** Change the `t=` part of the code and run step 3 with `--name badtoken`. It fails with `401 Unauthorized`. Delete `.replay/badtoken.json` afterwards.
+7. **Optional, check deletion:** `docker compose run --rm forget <iid>`. That install's rows are deleted and later uploads from it are refused. This can't be undone.
+
+What the replay output means:
+
+| Field | Meaning |
+| --- | --- |
+| `iid` | The install ID. Every row in the database carries it |
+| `registered_now` | Always `false` in plain mode, which has no key registration |
+| `readings_in_ring_buffer` | Everything the ring returned. The ring always returns its whole memory |
+| `readings_sent` | What was uploaded: new readings plus 1 record about the ring |
+| `sent_by_type` | Count for each kind of reading |
+| `skipped_on_phone` | Values dropped before upload, such as a breathing rate of 0, which means "not measured" |
+| `containers` | Batches of up to 500 readings |
+| `stored` / `rejected_by_ingest` | Batches the server saved / refused |
+| `still_pending` / `retried` | Batches still waiting / sent again after an error |
+
+The replay keeps its position (the watermark) in `.replay/<name>.json`. Delete that file, or use a new `--name`, to start over as a new install. To see the data on the Grafana dashboards as if it were live, add `--shift-to-now` with a new `--name`. To test from a phone on the same Wi-Fi, see the [phone test](../docs/PHONE_TEST.md).
+
 ### Development
 
 Tools on the host read the generated passwords from `.env`. Set this once per terminal:
