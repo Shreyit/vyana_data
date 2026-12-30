@@ -13,6 +13,9 @@ dependencies = [
   "polars>=1.0",
   "pyarrow>=17",
   "duckdb>=1.1",
+  "starlette>=1.11.2",
+  "uvicorn>=0.58.0",
+  "segno>=1.6.6",
 ]
 
 [project.scripts]
@@ -20,6 +23,9 @@ vyana-keyservice = "vyana_rt.keyservice:main"
 vyana-worker = "vyana_rt.worker:main"
 vyana-sim = "vyana_rt.simulator:main"
 vyana-archive = "vyana_rt.archiver:main"
+vyana-ingest = "vyana_rt.ingest:main"
+vyana-forget = "vyana_rt.forget:main"
+vyana-replay = "vyana_rt.replay:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.24"]

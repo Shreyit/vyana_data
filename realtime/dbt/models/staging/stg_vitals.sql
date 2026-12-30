@@ -6,6 +6,9 @@ select
     case when metric = 'hrv' then cast(value as double) end as hrv_rmssd_ms,
     case when metric = 'spo2' then cast(value as double) end as spo2_pct,
     case when metric = 'resp' then cast(value as double) end as resp_brpm,
+    case when metric = 'temp' then cast(value as double) end as skin_temp_c,
+    case when metric = 'distance_m' then cast(value as double) end as distance_m,
+    case when metric = 'kcal' then cast(value as double) end as kcal,
     cast(seq as bigint) as seq,
     cast(received_at as timestamptz) as received_at
 from {{ source('lake', 'vitals') }}

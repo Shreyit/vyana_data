@@ -30,6 +30,18 @@ SCHEMAS = {
     "sessions": pa.schema(IDENTITY + [("end_ts", TIMESTAMP), ("kind", pa.string()),
                                     ("name", pa.string())] + INGESTION),
     "devices": pa.schema(IDENTITY + [("kv", pa.int32()), ("consent", pa.string())]),
+    "blood_pressure": pa.schema(IDENTITY + [("sys", pa.int32()), ("dia", pa.int32()), ("mode", pa.string())]
+                                + INGESTION),
+    "biomarkers": pa.schema(IDENTITY + [("marker", pa.string()), ("value", pa.float64()), ("mode", pa.string())]
+                            + INGESTION),
+    "sport_sessions": pa.schema(IDENTITY + [("end_ts", TIMESTAMP), ("sport_type", pa.int32()), ("steps", pa.int64()),
+                                            ("distance_m", pa.float64()), ("kcal", pa.float64()),
+                                            ("hr_avg", pa.int32()), ("hr_min", pa.int32()), ("hr_max", pa.int32())]
+                                + INGESTION),
+    "ring_info": pa.schema(IDENTITY + [("ring_id", pa.string()), ("device_type", pa.string()),
+                                       ("firmware", pa.string()), ("battery", pa.int32()), ("platform", pa.string()),
+                                       ("app_version", pa.string()), ("sdk_version", pa.string()),
+                                       ("tz", pa.string()), ("tz_offset_min", pa.int32())] + INGESTION),
 }
 
 
@@ -100,9 +112,22 @@ def write_atomic(path: Path, write) -> None:
         temporary = Path(file.name)
     try:
         write(temporary)
+        temporary.chmod(0o640)   # the folder's group is the server owner's, so dbt on the host can read it
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+PLACEHOLDER_DATE = "_empty"   # not a real date, so it can never collide with archived hours
+
+
+def ensure_placeholders(lake: Path) -> None:
+    """One zero-row file per table, so analysis tools can read a table that has no data yet
+    (for example sport_sessions, or ring_info for simulator-only data)."""
+    for name, schema in SCHEMAS.items():
+        path = lake / name / f"date={PLACEHOLDER_DATE}" / "hour=00.parquet"
+        if not path.exists():
+            write_atomic(path, lambda target, schema=schema: pq.write_table(schema.empty_table(), target))
 
 
 def archived_hours(lake: Path, start: datetime | None, end: datetime) -> set[datetime]:
@@ -127,7 +152,6 @@ def write_watermark(path: Path, next_hour: datetime) -> None:
 def archive(source: QuestDB, lake: Path, *, now: datetime, since: datetime | None = None,
             lookback_hours: int = 12) -> int:
     """Write complete hour buckets and record the exclusive high watermark."""
-    lake.mkdir(parents=True, exist_ok=True)
     with (lake / ".archive.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         state_path = lake / "_state.json"
@@ -174,6 +198,7 @@ def main(argv=None) -> int:
     if args.lookback_hours < 0:
         parser.error("--lookback-hours must be nonnegative")
     since = args.since
+    ensure_placeholders(args.lake)
     with httpx.Client(base_url=args.questdb_http, timeout=30) as client:
         source = QuestDB(client)
         try:

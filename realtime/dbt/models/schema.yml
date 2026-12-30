@@ -22,7 +22,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: [hr, hrv, spo2, resp]
+                values: [hr, hrv, spo2, resp, temp, distance_m, kcal]
       - name: hr_bpm
         description: "Heart rate in beats per minute for heart rate readings."
       - name: hrv_rmssd_ms
@@ -167,7 +167,7 @@ models:
         description: "JSON-encoded list of data-use purposes selected when the device registered."
 
   - name: fct_daily_user_vitals
-    description: "Daily vital and step summaries per installation based on UTC dates."
+    description: "Daily vital and step summaries per installation, by the user's local date (time zone from ring_info; UTC if unknown)."
     data_tests:
       - unique_grain:
           arguments:
@@ -178,7 +178,7 @@ models:
         data_tests:
           - not_null
       - name: day
-        description: "UTC calendar date of the reading or interval start."
+        description: "Local calendar date (user's time zone) of the reading or interval start."
         data_tests:
           - not_null
       - name: resting_hr_bpm
@@ -191,6 +191,12 @@ models:
         description: "Average reported oxygen saturation as a percent from 0 to 100."
       - name: mean_resp_brpm
         description: "Average reported respiratory rate in breaths per minute."
+      - name: mean_skin_temp_c
+        description: "Average skin temperature from the ring in degrees Celsius."
+      - name: total_distance_m
+        description: "Distance walked in metres, summed over the ring's step intervals that started on this date."
+      - name: total_kcal
+        description: "Active kilocalories, summed over the ring's step intervals that started on this date."
       - name: total_steps
         description: "Sum of steps in intervals that started on this date. Null when there were no step intervals."
 
@@ -270,3 +276,38 @@ models:
         description: "Sum of each observed night's shortfall below 480 minutes over the last seven calendar dates. Missing nights contribute no estimate. An empty window yields null."
       - name: resting_hr_delta_bpm
         description: "Current resting heart rate minus the average daily resting heart rate from the previous 28 calendar dates, in beats per minute. Null if the current value or baseline is unavailable."
+
+  - name: stg_user_timezones
+    description: "Latest IANA time zone per installation, from ring_info. Used to compute local days."
+    columns:
+      - name: iid
+        description: "UUID of the app installation."
+        data_tests: [not_null, unique]
+      - name: tz
+        description: "IANA time zone name, for example Asia/Kolkata."
+  - name: stg_blood_pressure
+    description: "Deduplicated blood pressure estimates from the ring. These are optical estimates, not cuff measurements."
+    columns:
+      - name: systolic_mmhg
+        description: "Systolic pressure in mmHg."
+        data_tests: [not_null]
+      - name: diastolic_mmhg
+        description: "Diastolic pressure in mmHg."
+        data_tests: [not_null]
+      - name: mode
+        description: "How the ring took it: single, monitor (automatic) or inflated."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [single, monitor, inflated]
+  - name: stg_biomarkers
+    description: "Deduplicated biomarker estimates from the ring. Optical estimates, never to be shown as lab values."
+    columns:
+      - name: marker
+        description: "glucose (mmol/L), uric_acid (umol/L), ketone, total_cholesterol, hdl, ldl, triglycerides (mmol/L)."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [glucose, uric_acid, ketone, total_cholesterol, hdl, ldl, triglycerides]
+      - name: mode
+        description: "measured, estimated or unknown."

@@ -8,14 +8,19 @@ import re
 
 import nats
 from nats.js.api import KeyValueConfig, StorageType, StreamConfig
-from nats.js.errors import BucketNotFoundError, NotFoundError
+from nats.js.errors import BucketNotFoundError, NoKeysError, NotFoundError
 
 NATS_URL = os.environ.get("VYANA_NATS_URL", "nats://localhost:4222")
 NATS_USER = os.environ.get("VYANA_NATS_USER", "svc")
 NATS_PASSWORD = os.environ.get("VYANA_NATS_PASSWORD", "svc-dev")
 QUESTDB_HTTP = os.environ.get("VYANA_QUESTDB_HTTP", "http://localhost:9000")
 
-STREAM = "VYANA_SEALED"
+# One mode per server. plain: readings arrive readable inside HTTPS (self-hosted, the default).
+# sealed: readings are end-to-end encrypted by the phone and need the key service.
+MODE = os.environ.get("VYANA_MODE") or "plain"
+MODES = ("plain", "sealed")
+
+STREAM = "VYANA_SEALED"   # name kept for compatibility; in plain mode it holds plain envelopes
 STREAM_SUBJECTS = ["vyana.v1.register.>", "vyana.v1.data.>"]
 STREAM_MAX_AGE_S = 30 * 24 * 3600
 KEYS_BUCKET = "VYANA_KEYS"
@@ -30,6 +35,13 @@ SUBJ_WORKER_CONTROL = "vyana.internal.worker.control"
 
 IID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 CONSENT_VALUES = {"core", "ai_local", "ai_cloud"}
+
+
+def require_mode() -> str:
+    """The configured mode, or exit: a typo must never fall back to accepting plaintext."""
+    if MODE not in MODES:
+        raise SystemExit(f"VYANA_MODE must be one of {', '.join(MODES)}, got {MODE!r}")
+    return MODE
 
 
 def setup_logging(name: str) -> logging.Logger:
@@ -63,10 +75,18 @@ async def close(nc) -> None:
         await nc.close()
 
 
+async def bucket_keys(kv) -> list[str]:
+    try:
+        return await kv.keys()
+    except NoKeysError:
+        return []
+
+
 async def ensure_stream_and_bucket(js) -> None:
     """Create the sealed-message stream and the key bucket if they do not exist. Idempotent."""
     config = StreamConfig(name=STREAM, subjects=STREAM_SUBJECTS, storage=StorageType.FILE,
-                          max_age=STREAM_MAX_AGE_S)
+                          max_age=STREAM_MAX_AGE_S,
+                          duplicate_window=3600)  # an upload retried within an hour is stored once (Nats-Msg-Id)
     try:
         await js.stream_info(STREAM)
         await js.update_stream(config)

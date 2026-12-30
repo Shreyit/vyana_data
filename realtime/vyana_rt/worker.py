@@ -1,9 +1,12 @@
-"""Decrypt worker: sealed containers in, verified readings out.
+"""Worker: containers in, verified readings out.
 
 For each message on vyana.v1.data.<iid>.<type>:
   check header vs subject → get the device key from the key service → open (AES-GCM verifies
   that neither content nor header was altered) → drop duplicates → validate readings
   → write to QuestDB → publish on the live channel → ack.
+
+In plain mode (VYANA_MODE=plain) the readings arrive readable, so the key and open steps are
+skipped. Each mode refuses the other's envelopes.
 
 The ack happens only after QuestDB accepted the batch, so a crash means redelivery, never loss.
 Redelivery cannot create duplicates: the seen-set catches most, QuestDB DEDUP catches the rest.
@@ -32,7 +35,7 @@ from .questdb_schema import MAX_READINGS, READING_TYPES, canonical, create_table
 
 log = common.setup_logging("worker")
 
-MESSAGES = Counter("vyana_messages_total", "Sealed messages processed", ["result"])
+MESSAGES = Counter("vyana_messages_total", "Messages processed", ["result"])
 REJECTS = Counter("vyana_reject_total", "Messages rejected", ["reason"])
 DROPPED = Counter("vyana_readings_dropped_total", "Readings dropped by validation", ["type"])
 WRITTEN = Counter("vyana_readings_written_total", "Rows written to QuestDB", ["table"])
@@ -52,8 +55,9 @@ class Reject(Exception):
 
 
 class Worker:
-    def __init__(self, nc):
+    def __init__(self, nc, mode: str = "sealed"):
         self.nc = nc
+        self.mode = mode
         self.deks: dict[tuple[str, int], bytes] = {}
         self.seen: dict[str, set[int]] = defaultdict(set)
         self.revoked: set[str] = set()
@@ -98,22 +102,32 @@ class Worker:
             raise Reject("subject_mismatch")
         if rtype not in READING_TYPES:
             raise Reject("unknown_type")
-        if not all(type(env.get(k)) is int for k in ("kv", "seq", "ts")) or env["seq"] < 1:
-            raise Reject("bad_header")
-        if not all(isinstance(env.get(k), str) for k in ("n", "ct")):
+        if not all(type(env.get(k)) is int for k in ("seq", "ts")) or env["seq"] < 1:
             raise Reject("bad_header")
         if iid in self.revoked:
             raise Reject("revoked")
-        dek = await self.dek(iid, env["kv"])   # outside the crypto try: transport errors must not look like bad_tag
+        readings = self.read_plain(env) if self.mode == "plain" else await self.unseal(env)
+        if not isinstance(readings, list) or not 0 < len(readings) <= MAX_READINGS:
+            raise Reject("bad_payload")
+        return env, readings
+
+    def read_plain(self, env: dict):
+        if env.get("enc") != "none":
+            raise Reject("sealed_not_allowed")
+        return env.get("readings")
+
+    async def unseal(self, env: dict):
+        if "enc" in env:
+            raise Reject("plaintext_not_allowed" if env["enc"] == "none" else "bad_header")
+        if type(env.get("kv")) is not int or not all(isinstance(env.get(k), str) for k in ("n", "ct")):
+            raise Reject("bad_header")
+        dek = await self.dek(env["iid"], env["kv"])   # outside the crypto try: transport errors must not look like bad_tag
         try:
-            readings = open_message(env, dek)
+            return open_message(env, dek)
         except InvalidTag:
             raise Reject("bad_tag") from None
         except (ValueError, OSError, EOFError, zlib.error, binascii.Error):
             raise Reject("bad_payload") from None
-        if not isinstance(readings, list) or not 0 < len(readings) <= MAX_READINGS:
-            raise Reject("bad_payload")
-        return env, readings
 
     async def handle_batch(self, msgs, sender: Sender) -> None:
         now_ms = int(time.time() * 1000)
@@ -187,13 +201,16 @@ class Worker:
 
 
 async def run() -> None:
+    mode = common.require_mode()
     create_tables(common.QUESTDB_HTTP)
     nc = await common.connect("decrypt-worker")
     js = nc.jetstream()
     await common.ensure_stream_and_bucket(js)
     sub = await js.pull_subscribe("vyana.v1.data.>", durable="decrypt-worker", stream=common.STREAM,
                                   config=ConsumerConfig(ack_wait=30, max_deliver=-1, max_ack_pending=5000))
-    worker = Worker(nc)
+    worker = Worker(nc, mode)
+    revoked_kv = await js.key_value(common.REVOKED_BUCKET)
+    worker.revoked.update(await common.bucket_keys(revoked_kv))
 
     async def on_forget(msg):
         worker.forget(json.loads(msg.data)["iid"])
@@ -203,6 +220,7 @@ async def run() -> None:
         worker.paused = bool(json.loads(msg.data).get("pause"))
         if worker.paused:
             await worker.idle.wait()
+            worker.revoked.update(await common.bucket_keys(revoked_kv))   # in case a forget message was missed
         log.info("worker %s", "paused" if worker.paused else "resumed")
         await msg.respond(json.dumps({"ok": True, "paused": worker.paused}).encode())
 
@@ -211,7 +229,7 @@ async def run() -> None:
     stop = asyncio.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, stop.set)
-    log.info("decrypt worker ready")
+    log.info("worker ready (%s mode)", mode)
     last_log, last_counts = time.monotonic(), {}
     with Sender.from_conf(f"http::addr={common.QUESTDB_HTTP.split('://')[-1]};auto_flush=off;") as sender:
         while not stop.is_set():
@@ -221,6 +239,10 @@ async def run() -> None:
             try:
                 msgs = await sub.fetch(500, timeout=1)
             except NatsTimeout:
+                continue
+            if worker.paused:   # paused while this fetch was open: nothing may be written now
+                for msg in msgs:
+                    await msg.nak(delay=5)
                 continue
             worker.idle.clear()
             try:

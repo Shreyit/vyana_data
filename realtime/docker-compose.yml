@@ -1,19 +1,57 @@
-# Local test stack. Every port is bound to 127.0.0.1 only.
-# The Python services (key service, decrypt worker, simulator, archiver) run on the host with `uv run`.
+# One Vyana server. The host needs only Docker (see ../docs/INSTALL.md).
+#
+#   docker compose run --rm setup          once: writes .env (passwords, upload token) and the certificate
+#   docker compose up -d                   start, or apply a changed .env
+#   docker compose up -d --build           start after `git pull`
+#   docker compose run --rm setup pair     QR code that connects a phone
+#   docker compose run --rm forget <iid>   delete one phone's data everywhere
+#   docker compose run --rm backup         see ../docs/INSTALL.md; `restore` puts it back
+#
+# Setup picks the profiles through COMPOSE_PROFILES in .env:
+#   local    ingest serves HTTPS on port 8443 with its own certificate
+#   domain   Caddy serves HTTPS on port 443 with a Let's Encrypt certificate; ingest has no public port
+#   sealed   end-to-end encryption: adds the key service (needs ../crypto_poc or VYANA_ORG_PRIV_PATH)
+#
+# Only the phone's HTTPS port is open to the network. Everything else is bound to 127.0.0.1.
 name: vyana-rt
+
+x-service: &service
+  image: vyana-rt:local
+  build: .
+  environment: &service-env
+    VYANA_MODE: ${VYANA_MODE:-plain}
+    VYANA_NATS_URL: nats://nats:4222
+    VYANA_NATS_PASSWORD: ${VYANA_NATS_PASSWORD:-}
+    VYANA_QUESTDB_HTTP: http://questdb:9000
+    VYANA_LOG_LEVEL: INFO
+  restart: unless-stopped
 
 services:
   nats:
     image: nats:2-alpine
-    command: ["-c", "/etc/nats/nats.conf"]
+    # Every other service waits for NATS, so this check stops a start without setup.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -z "$$VYANA_NATS_PASSWORD" ] || [ -z "$$VYANA_MQTT_PASSWORD" ]; then
+          echo "Not set up yet. Run: docker compose run --rm setup" >&2; exit 1
+        fi
+        exec nats-server -c /etc/nats/nats.conf
+    environment:
+      VYANA_NATS_PASSWORD: ${VYANA_NATS_PASSWORD:-}
+      VYANA_MQTT_PASSWORD: ${VYANA_MQTT_PASSWORD:-}
     ports:
       - "127.0.0.1:4222:4222"   # internal services
-      - "127.0.0.1:8883:8883"   # phones: MQTT over TLS
+      - "127.0.0.1:8883:8883"   # MQTT over TLS, for the simulator only; phones use HTTPS
       - "127.0.0.1:8222:8222"   # monitoring
     volumes:
       - ./infra/nats/nats.conf:/etc/nats/nats.conf:ro
       - ./certs:/certs:ro
       - nats-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz"]
+      interval: 2s
+      retries: 30
     restart: unless-stopped
 
   questdb:
@@ -28,12 +66,16 @@ services:
       - "127.0.0.1:8812:8812"   # Postgres wire
     volumes:
       - questdb-data:/var/lib/questdb
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://localhost:9000/exec?query=select%201"]
+      interval: 2s
+      retries: 60
     restart: unless-stopped
 
   prometheus:
     image: prom/prometheus:latest
     volumes:
-      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/${VYANA_PROMETHEUS_CONFIG:-prometheus.yml}:/etc/prometheus/prometheus.yml:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -44,7 +86,7 @@ services:
     image: grafana/grafana-oss:latest
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${VYANA_GRAFANA_PASSWORD:-}   # applied when the volume is first created
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
     volumes:
@@ -53,10 +95,164 @@ services:
       - grafana-data:/var/lib/grafana
     ports:
       - "127.0.0.1:3000:3000"
-    depends_on: [questdb, prometheus]
+    depends_on:
+      nats: { condition: service_healthy }   # keeps Grafana from starting with an empty password
+      questdb: { condition: service_started }
+      prometheus: { condition: service_started }
     restart: unless-stopped
+
+  # ---- Python services -----------------------------------------------------------------------
+
+  # Creates the stream, key bucket and tables, then exits. The services below wait for it.
+  bootstrap:
+    <<: *service
+    command: ["python", "-m", "vyana_rt.bootstrap"]
+    restart: "no"
+    depends_on:
+      nats: { condition: service_healthy }
+      questdb: { condition: service_healthy }
+
+  # Sealed mode only. The only container that sees the org private key.
+  keyservice:
+    <<: *service
+    profiles: [sealed]
+    command: ["vyana-keyservice"]
+    environment:
+      <<: *service-env
+      VYANA_ORG_PRIV_FILE: /run/secrets/org_private
+    secrets: [org_private]
+    depends_on:
+      bootstrap: { condition: service_completed_successfully }
+
+  worker:
+    <<: *service
+    command: ["vyana-worker"]
+    depends_on:
+      bootstrap: { condition: service_completed_successfully }
+
+  # HTTPS front door for phones: POST /v1/batch (and /v1/register in sealed mode).
+  ingest:
+    <<: *service
+    profiles: [local]
+    command: ["vyana-ingest", "--host", "0.0.0.0", "--cert", "/certs/server.pem", "--key", "/certs/server.key"]
+    environment: &ingest-env
+      <<: *service-env
+      VYANA_INGEST_TOKEN: ${VYANA_INGEST_TOKEN:-}
+    volumes:
+      - ./certs:/certs:ro
+    ports:
+      - "${VYANA_BIND:-0.0.0.0}:8443:8443"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import ssl, urllib.request as u; u.urlopen('https://127.0.0.1:8443/healthz', context=ssl._create_unverified_context())"]
+      interval: 5s
+      retries: 12
+    depends_on:
+      bootstrap: { condition: service_completed_successfully }
+
+  # The same service behind Caddy: HTTP on the internal Docker network, no published port.
+  ingest-domain:
+    <<: *service
+    profiles: [domain]
+    command: ["vyana-ingest", "--host", "0.0.0.0", "--port", "8080", "--no-tls"]
+    environment: *ingest-env
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/healthz')"]
+      interval: 5s
+      retries: 12
+    depends_on:
+      bootstrap: { condition: service_completed_successfully }
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: [domain]
+    environment:
+      VYANA_DOMAIN: ${VYANA_DOMAIN:-}
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data        # certificates; keep it, Let's Encrypt limits how often they are issued
+      - caddy-config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      ingest-domain: { condition: service_healthy }
+    restart: unless-stopped
+
+  # Hourly Parquet export into ./lake, which dbt reads on the host.
+  archiver:
+    <<: *service
+    command: ["vyana-archive", "once", "--every", "3600", "--lake", "/lake"]
+    volumes:
+      - ./lake:/lake
+    depends_on:
+      bootstrap: { condition: service_completed_successfully }
+
+  # ---- One-shot commands: `docker compose run --rm <name>` -----------------------------------
+
+  setup:
+    <<: *service
+    profiles: [tools]
+    user: "0:0"   # writes into the project folder, then hands the files to the folder's owner
+    entrypoint: ["python", "-m", "vyana_rt.setup"]
+    command: []
+    environment:
+      VYANA_SETUP_DIR: /server
+    volumes:
+      - .:/server
+    restart: "no"
+
+  forget:
+    <<: *service
+    profiles: [tools]
+    entrypoint: ["vyana-forget"]
+    command: ["--help"]
+    environment:
+      <<: *service-env
+      VYANA_LAKE: /lake
+      VYANA_FORGET_AUDIT: /lake/_forget_audit.log
+    volumes:
+      - ./lake:/lake
+    restart: "no"
+
+  # Everything needed to rebuild this server, in vyana-backup.tgz. Run `docker compose stop` first.
+  backup: &backup
+    <<: *service
+    profiles: [tools]
+    user: "0:0"
+    working_dir: /server
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        umask 077
+        tar czf vyana-backup.tgz.tmp .env certs lake .volumes
+        chown --reference=. vyana-backup.tgz.tmp
+        mv vyana-backup.tgz.tmp vyana-backup.tgz
+        ls -lh vyana-backup.tgz
+    environment: {}
+    volumes:
+      - .:/server
+      - questdb-data:/server/.volumes/questdb
+      - nats-data:/server/.volumes/nats
+      - grafana-data:/server/.volumes/grafana
+    restart: "no"
+
+  # Replaces this server's settings and data with vyana-backup.tgz.
+  restore:
+    <<: *backup
+    command:
+      - |
+        tar tzf vyana-backup.tgz > /dev/null
+        find .volumes -mindepth 2 -delete
+        tar xzf vyana-backup.tgz
+        echo restored
+
+secrets:
+  org_private:   # read only when the key service starts, so plain mode works without the file
+    file: ${VYANA_ORG_PRIV_PATH:-../crypto_poc/dev_keys/org_dev_private.b64}
 
 volumes:
   nats-data:
   questdb-data:
   grafana-data:
+  caddy-data:
+  caddy-config:

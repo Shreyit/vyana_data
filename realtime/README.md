@@ -1,41 +1,79 @@
 # Vyana real-time data pipeline
 
-Run the encrypted Vyana ingest pipeline on one machine. Simulated phones send health readings over MQTT with TLS. The server keeps the encrypted batches in NATS JetStream, decrypts and validates them, and writes time-series rows to QuestDB. Grafana shows live data and pipeline metrics. Parquet, dbt, and DuckDB provide the historical analysis path.
+A self-hosted server for ring data: one Docker Compose package that runs on a home computer or a cloud server. The phone pairs with a QR code and sends readings over HTTPS. The server queues them in NATS JetStream, validates them, and writes time-series rows to QuestDB. Grafana shows live data and pipeline metrics. Parquet, dbt, and DuckDB provide the historical analysis path.
 
 ![Animated workflow from simulated phones to live and historical data](docs/assets/workflow.svg)
 
+- [Install guide](../docs/INSTALL.md) for people running their own server.
+- [Phone test](../docs/PHONE_TEST.md) covers a real ring and a debug app build.
 - [Test 2 runbook](docs/TEST-2.md) covers the reset, commands, expected output, and verification queries.
 - [Architecture and operating notes](docs/ARCHITECTURE.md) explain the tools and system boundaries.
 - [Encryption and decryption](docs/ENCRYPTION.md) shows how a phone registers its key and how the worker opens a sealed batch.
 - [First GitHub push](docs/PUBLISH.md) covers staging, committing, and creating a public remote.
 - [Contracts](CONTRACTS.md), [stack inventory](../docs/STACK.md), and [workflow rationale](../docs/WORKFLOW.md) provide the design references.
 
-## How readings are encrypted and decrypted
+## Quick start
+
+You need only Docker with Compose. From this folder:
+
+```sh
+docker compose run --rm setup          # writes .env (random passwords, upload token) and a certificate
+docker compose up -d                   # start; add --build after a `git pull`
+docker compose run --rm setup pair     # QR code for the phone
+```
+
+Then open [Grafana](http://localhost:3000/) (`admin`, password in `.env`) and choose **Dashboards → Vyana**, or [QuestDB](http://localhost:9000/) for raw readings. Only HTTPS port 8443 is open to the network. Set `VYANA_BIND=127.0.0.1` in `.env` to close that too.
+
+### Modes
+
+| `VYANA_MODE` | On the way to the server | On the server | Extra parts |
+| --- | --- | --- | --- |
+| `plain` (default) | HTTPS | Readable: use disk encryption | None |
+| `sealed` | HTTPS, plus encryption by the phone | The queue stays encrypted, QuestDB is readable | Key service and org key |
+
+A server keeps the mode it was set up with, and each mode refuses the other's uploads.
+
+### Real ring data (PRANA)
+
+`vyana-replay` plays a real ring history through the path the app will use: convert with `vyana_rt/ring_adapter.py`, apply the watermark, upload in batches, and keep only what the server confirms. Its input is the app's own capture, `vyana_app/test/fixtures_real_history.json`.
+
+```sh
+FILE=../../vyana_app/test/fixtures_real_history.json
+uv run vyana-replay $FILE --pair 'vyana://pair?u=...'                               # first sync: 2,219 readings
+uv run vyana-replay $FILE --pair 'vyana://pair?u=...'                               # re-sync: only the 2-day window
+uv run vyana-replay $FILE --pair 'vyana://pair?u=...' --name ring2 --shift-to-now   # for live dashboards
+```
+
+How the ring maps to the pipeline, and every discrepancy found, is in [`../docs/APP_INTEGRATION.md`](../docs/APP_INTEGRATION.md). The Dart version for the app is in [`../app_bridge`](../app_bridge).
+
+### Development
+
+Tools on the host read the generated passwords from `.env`. Set this once per terminal:
+
+```sh
+export UV_ENV_FILE=.env
+```
+
+| Task | Command |
+| --- | --- |
+| Set up, build, start and wait until healthy | `./scripts/up.sh` |
+| Infrastructure only, Python services on the host | `./scripts/up.sh --infra`, then `uv run vyana-worker` and `uv run vyana-ingest` |
+| Sealed-mode server with dev keys (in its own copy of the folder) | `./scripts/up.sh --sealed` |
+| Simulated phones over MQTT (sealed mode only) | `uv run vyana-sim --phones 5` |
+| Stop | `./scripts/down.sh` (`--wipe` also deletes the data) |
+| Tests | `uv run pytest` |
+
+The historical build also needs [open-source dbt v2](docs/TEST-2.md#6-build-and-query-the-analysis-tables).
+
+## Sealed mode: how readings are encrypted and decrypted
+
+This applies only to a server set up with `VYANA_MODE=sealed`, which is in development.
 
 | Step | Method | What happens |
 | --- | --- | --- |
 | **Register the phone** | X25519 → HKDF-SHA256 → AES-256-GCM | The phone creates a random device encryption key. It uses the organization's public key and an ephemeral X25519 key to derive a temporary wrapping key, then encrypts the device key. The key service uses the organization's private key to derive the same wrapping key and open the registration. |
 | **Send a batch** | JSON → gzip → AES-256-GCM → MQTT over TLS | The phone compresses a batch and encrypts it with the device key and a fresh nonce. The device ID, key version, sequence number, reading type, and sealing time stay readable in the envelope and are authenticated during decryption. JetStream stores the encrypted batch. |
 | **Read the batch** | AES-GCM verification → decompress → validate → QuestDB | The worker fetches the device key and checks the authentication tag. If the ciphertext or authenticated header changed, the check fails. After a successful check, the worker decompresses the JSON, validates the readings, and writes them to QuestDB. |
-
-## Quick start
-
-You need Docker with Compose, `uv`, Python 3.12 or newer, OpenSSL, and curl. The historical build also needs [open-source dbt v2](docs/TEST-2.md#6-build-and-query-the-analysis-tables). From the repository root:
-
-```sh
-cd realtime
-./scripts/up.sh
-```
-
-Start these commands in separate terminals pointed at `realtime/`, in the order shown. Wait for each service to report ready before starting the next one.
-
-```sh
-uv run --no-sync vyana-keyservice
-uv run --no-sync vyana-worker
-uv run --no-sync vyana-sim --phones 5
-```
-
-Open [Grafana](http://localhost:3000/) and choose **Dashboards → Vyana**. Open [QuestDB](http://localhost:9000/) to inspect raw readings.
 
 ## Test 2 at a glance
 
@@ -67,9 +105,9 @@ vyana_data/
 ├── docs/                        Stack inventory and workflow rationale
 └── realtime/
     ├── CONTRACTS.md             Topics, payloads, ports and table schemas
-    ├── docker-compose.yml       NATS, QuestDB, Grafana and Prometheus
-    ├── vyana_rt/                Simulator, key service, worker, archive and deletion
-    ├── infra/                   Broker, dashboards and metrics configuration
+    ├── docker-compose.yml       The whole server; setup, pairing, forget, backup
+    ├── vyana_rt/                Ingest, worker, setup, archive, deletion, simulator, key service
+    ├── infra/                   Broker, dashboards, metrics and Caddy configuration
     ├── scripts/                 Startup, shutdown, live tap and diagnostics
     ├── dbt/                     SQL models, source declarations and tests
     ├── run_dbt.sh               Builds the DuckDB analysis database
@@ -82,4 +120,4 @@ vyana_data/
         └── assets/              Workflow maps and test screenshots
 ```
 
-The stack uses local development credentials and certificates. See [operating boundaries](docs/ARCHITECTURE.md#operating-boundaries) before adapting it for real user data.
+Sealed mode uses development keys. See [operating boundaries](docs/ARCHITECTURE.md#operating-boundaries) before adapting it for real user data.

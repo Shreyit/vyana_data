@@ -1,0 +1,15 @@
+name: vyana_bridge
+description: >-
+  Reference client that sends PRANA ring history from the Vyana app to the Vyana data pipeline:
+  ring_adapter → watermark → seal (AES-256-GCM) → outbox → HTTPS ingest. Pure Dart, no Flutter.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  cryptography: ^2.7.0   # same as vyana_app
+
+dev_dependencies:
+  test: ^1.25.0

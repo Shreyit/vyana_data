@@ -18,7 +18,7 @@ Before any data moves, we need a way to start all the server tools the same way 
 
 | Tool | What it is | What we use it for | Why this one |
 | --- | --- | --- | --- |
-| **Docker + Docker Compose** | Runs programs in isolated "containers" | Starts NATS, QuestDB, Grafana and Prometheus with one command (`./scripts/up.sh`) | Same setup on every laptop or server, nothing installed system-wide, easy to wipe and restart |
+| **Docker + Docker Compose** | Runs programs in isolated "containers" | Starts the whole server with one command (`docker compose up -d`) | Same setup on every laptop or server, nothing installed system-wide, easy to wipe and restart |
 | **uv** | Fast Python project and package manager | Installs our Python libraries and runs our programs (`uv run …`) | Much faster than pip, locks exact versions so everyone runs the same code |
 | **Python 3.12+** | Programming language | All server-side code: key service, worker, simulator, archiver, tests | Best ecosystem for data, encryption and ML |
 | **OpenSSL** | Standard encryption toolkit | Makes the local test certificates for the encrypted connection | Built into every Mac and Linux machine |
