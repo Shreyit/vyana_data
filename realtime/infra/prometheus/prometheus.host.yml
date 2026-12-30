@@ -1,0 +1,10 @@
+global:
+  scrape_interval: 5s
+# Targets when the Python services run on the host with `uv run` (scripts/up.sh --infra).
+scrape_configs:
+  - job_name: vyana-keyservice
+    static_configs: [{ targets: ["host.docker.internal:9102"] }]
+  - job_name: vyana-worker
+    static_configs: [{ targets: ["host.docker.internal:9101"] }]
+  - job_name: vyana-ingest
+    static_configs: [{ targets: ["host.docker.internal:9103"] }]

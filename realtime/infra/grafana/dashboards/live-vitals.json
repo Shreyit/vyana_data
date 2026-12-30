@@ -304,6 +304,100 @@
       ],
       "title": "Sleep stages (last 24 h)",
       "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "questdb"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 80,
+          "max": 100,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 25
+      },
+      "id": 8,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "questdb"
+          },
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT ts AS time, iid, avg(value) AS celsius FROM vitals WHERE metric = 'temp' AND iid IN ($iid) AND $__timeFilter(ts) SAMPLE BY 5m ALIGN TO CALENDAR",
+          "refId": "A"
+        }
+      ],
+      "title": "Skin temperature (\u00b0C) \u2014 ring",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "questdb"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 80,
+          "max": 100,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 25
+      },
+      "id": 9,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "questdb"
+          },
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT ts AS time, avg(sys) AS systolic, avg(dia) AS diastolic FROM blood_pressure WHERE iid IN ($iid) AND $__timeFilter(ts) SAMPLE BY 5m ALIGN TO CALENDAR",
+          "refId": "A"
+        }
+      ],
+      "title": "Blood pressure (mmHg, optical estimate) \u2014 ring",
+      "type": "timeseries"
     }
   ],
   "refresh": "5s",

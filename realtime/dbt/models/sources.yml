@@ -16,3 +16,11 @@ sources:
         description: "Completed breathwork, meditation, and yoga sessions."
       - name: devices
         description: "Device registrations and their recorded consent choices."
+      - name: blood_pressure
+        description: "Blood pressure estimates from the ring (optical, not a cuff), with measurement mode."
+      - name: biomarkers
+        description: "Ring biomarker estimates (glucose, uric acid, cholesterol and others), with measurement mode."
+      - name: sport_sessions
+        description: "Workouts recorded by the ring."
+      - name: ring_info
+        description: "Ring and phone details sent on every sync: hashed ring ID, firmware, battery, platform, time zone."

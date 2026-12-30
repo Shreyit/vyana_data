@@ -22,11 +22,12 @@ from datetime import datetime, timezone
 from cryptography.exceptions import InvalidTag
 from nats.errors import TimeoutError as NatsTimeout
 from nats.js.api import ConsumerConfig
-from nats.js.errors import KeyNotFoundError, NoKeysError
+from nats.js.errors import KeyNotFoundError
 from prometheus_client import Counter, Gauge
 from questdb import Sender
 
 from . import common
+from .common import bucket_keys
 from .crypto import b64, load_org_private, unwrap_dek
 
 log = common.setup_logging("keyservice")
@@ -34,13 +35,6 @@ log = common.setup_logging("keyservice")
 REGISTERED = Counter("vyana_keys_registered_total", "Device keys registered")
 REJECTED = Counter("vyana_keys_rejected_total", "Registrations rejected", ["reason"])
 KNOWN = Gauge("vyana_keys_known", "Device keys currently held")
-
-
-async def bucket_keys(kv) -> list[str]:
-    try:
-        return await kv.keys()
-    except NoKeysError:
-        return []
 
 
 class KeyService:

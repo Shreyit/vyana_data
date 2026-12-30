@@ -95,6 +95,12 @@ def seal_message(dek: bytes, install_id: str, key_version: int, seq: int, rtype:
     return {**header, "n": b64(nonce), "ct": b64(AESGCM(dek).encrypt(nonce, payload, msg_aad(header)))}
 
 
+def plain_message(install_id: str, seq: int, rtype: str, readings: list, ts_ms: int | None = None) -> dict:
+    """Phone, plain mode: one readable container. Only TLS protects it on the way to the server."""
+    return {"v": 1, "enc": "none", "iid": install_id, "seq": seq, "type": rtype,
+            "ts": ts_ms if ts_ms is not None else int(time.time() * 1000), "readings": readings}
+
+
 MAX_PLAINTEXT = 1_000_000  # bytes after gunzip; a 500-reading container is ~30 KB
 
 

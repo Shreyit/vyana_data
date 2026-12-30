@@ -275,7 +275,7 @@ async def run(args: argparse.Namespace) -> int:
             live_has_400 = any(
                 isinstance(r, dict) and r.get("bpm") == 400 for r in payload_readings
             )
-        rows = await query_questdb("select count() from vitals where value > 220")
+        rows = await query_questdb("select count() from vitals where metric = 'hr' and value > 220")
         count = int(rows[0][0]) if rows and rows[0] else -1
         ok9 = live is not None and not live_has_400 and count == 0
         observed9 = (

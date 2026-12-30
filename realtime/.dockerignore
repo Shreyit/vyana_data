@@ -1,0 +1,6 @@
+# Keep the build context to the code and lock file. Certs and keys are mounted, never copied in.
+*
+!pyproject.toml
+!uv.lock
+!vyana_rt/
+vyana_rt/**/__pycache__

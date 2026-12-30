@@ -14,3 +14,11 @@ opencode.json
 /dbt/.user.yml
 /forget_audit.log
 /infra/grafana/dashboards/Vyana*Live vitals-*.json
+.replay/
+
+# Written by `docker compose run --rm setup`: secrets and the pairing code
+/.env
+/.env.tmp
+/pairing.png
+/vyana-backup.tgz*
+/.volumes/

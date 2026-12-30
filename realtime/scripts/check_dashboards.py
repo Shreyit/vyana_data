@@ -1,10 +1,11 @@
 """Run every QuestDB query in the Grafana dashboards through Grafana and report errors / row counts.
 
-Usage: uv run python scripts/check_dashboards.py   (Grafana on :3000, QuestDB on :9000)
+Usage: uv run --env-file .env python scripts/check_dashboards.py   (Grafana on :3000, QuestDB on :9000)
 Exit code 1 if any panel query errors.
 """
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -20,14 +21,18 @@ def panels(ps):
 
 
 def main() -> int:
-    grafana = httpx.Client(base_url="http://localhost:3000", auth=("admin", "admin"), timeout=30)
+    grafana = httpx.Client(base_url="http://localhost:3000", auth=("admin", os.environ.get("VYANA_GRAFANA_PASSWORD", "admin")), timeout=30)
     iids = [r[0] for r in httpx.get("http://localhost:9000/exec",
                                     params={"query": "select distinct iid from vitals"}).json()["dataset"]]
     iid_list = ",".join(f"'{i}'" for i in iids) or "''"
     failed = 0
     for f in sorted(DASHBOARDS.glob("*.json")):
+        doc = json.loads(f.read_text())
+        if "panels" not in doc:
+            print(f"== {f.name}: skipped (not a classic dashboard JSON, e.g. a Grafana v2 export)")
+            continue
         print(f"== {f.name}")
-        for p in panels(json.loads(f.read_text())["panels"]):
+        for p in panels(doc["panels"]):
             for t in p.get("targets", []):
                 ds = t.get("datasource") or p.get("datasource") or {}
                 if ds.get("uid") == "prometheus":

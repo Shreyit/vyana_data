@@ -1,6 +1,6 @@
 with intervals as (
-    select iid, stage, timezone('UTC', ts) as start_utc, timezone('UTC', end_ts) as end_utc
-    from {{ ref('stg_sleep') }}
+    select iid, stage, timezone(coalesce(tz, 'UTC'), ts) as start_utc, timezone(coalesce(tz, 'UTC'), end_ts) as end_utc
+    from {{ ref('stg_sleep') }} left join {{ ref('stg_user_timezones') }} using (iid)
 ),
 windows as (
     select

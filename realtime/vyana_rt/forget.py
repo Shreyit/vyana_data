@@ -1,6 +1,7 @@
 """Delete one user everywhere: `uv run vyana-forget <iid>`.
 
-1. Key service crypto-shreds the device keys and purges the user's sealed messages from NATS.
+1. The install is revoked for good. Sealed mode: the key service crypto-shreds the device keys and
+   purges the user's sealed messages from NATS. Plain mode: this command revokes and purges itself.
 2. QuestDB: QuestDB has no row DELETE, so each table is rebuilt without the user. The decrypt
    worker is paused first (new data waits safely in NATS), pending WAL writes are applied, and
    the old table is dropped only after the copy is verified row for row. Table auto-create is off
@@ -18,6 +19,7 @@ import argparse
 import asyncio
 import fcntl
 import json
+import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,8 +32,8 @@ from .archiver import write_atomic
 from .questdb_schema import TABLE_DDL
 
 ROOT = Path(__file__).resolve().parents[1]
-LAKE = ROOT / "lake"
-AUDIT = ROOT / "forget_audit.log"
+LAKE = Path(os.environ.get("VYANA_LAKE") or ROOT / "lake")
+AUDIT = Path(os.environ.get("VYANA_FORGET_AUDIT") or ROOT / "forget_audit.log")
 
 
 def sql(client: httpx.Client, query: str) -> dict:
@@ -120,22 +122,51 @@ async def control_worker(nc, pause: bool) -> None:
         print(f"WARNING: could not resume the decrypt worker: {e!r}. Restart it.")
 
 
-async def run(iid: str) -> dict:
-    if not common.IID_RE.match(iid):
-        raise SystemExit(f"not an install id: {iid}")
-    nc = await common.connect("forget")
+async def purge_messages(js, iid: str) -> None:
+    for subject in (f"vyana.v1.register.{iid}", f"vyana.v1.data.{iid}.>"):
+        await js.purge_stream(common.STREAM, subject=subject)
+
+
+async def revoke_plain(nc, js, iid: str) -> None:
+    """Plain mode has no key service, so revoke here. The revocation is written first: from then on
+    ingest refuses the install, and the worker drops whatever is still queued."""
+    if any(k.startswith(f"{iid}.") for k in await common.bucket_keys(await js.key_value(common.KEYS_BUCKET))):
+        raise SystemExit("this install has device keys, so it belongs to sealed mode: rerun with VYANA_MODE=sealed")
+    revoked = await js.key_value(common.REVOKED_BUCKET)
+    await revoked.put(iid, str(int(datetime.now(timezone.utc).timestamp())).encode())
+    await nc.publish(common.SUBJ_FORGET, json.dumps({"iid": iid}).encode())
+    await purge_messages(js, iid)
+
+
+async def shred_sealed(nc, iid: str) -> int:
     resp = json.loads((await nc.request(common.SUBJ_KEYS_DELETE, json.dumps({"iid": iid}).encode(),
                                         timeout=10)).data)
     if not resp.get("ok"):
         raise SystemExit(f"key service refused: {resp}")
-    # The key service has revoked the install and told workers to drop their cached keys.
+    return resp["deleted"]
+
+
+async def run(iid: str) -> dict:
+    if not common.IID_RE.match(iid):
+        raise SystemExit(f"not an install id: {iid}")
+    mode = common.require_mode()
+    nc = await common.connect("forget")
+    js = nc.jetstream()
+    if mode == "plain":
+        await revoke_plain(nc, js, iid)
+        shredded = 0
+    else:
+        shredded = await shred_sealed(nc, iid)
+    # The install is revoked and workers were told to drop it.
     # Pause ingestion so no batch is mid-write while tables are swapped; resume no matter what.
     await control_worker(nc, pause=True)
     try:
         rows = forget_questdb(iid)
     finally:
         await control_worker(nc, pause=False)
-    report = {"iid": iid, "key_versions_shredded": resp["deleted"],
+    if mode == "plain":
+        await purge_messages(js, iid)   # an upload accepted just before the revocation may have landed since
+    report = {"iid": iid, "mode": mode, "key_versions_shredded": shredded,
               "questdb_rows_removed": rows, "parquet_files_rewritten": forget_lake(iid)}
     await common.close(nc)
     report["at"] = datetime.now(timezone.utc).isoformat()
@@ -145,7 +176,7 @@ async def run(iid: str) -> dict:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Delete one user from every store (crypto-shred + rows + files).")
+    p = argparse.ArgumentParser(description="Delete one user from every store (keys, queued messages, rows, files).")
     p.add_argument("iid")
     print(json.dumps(asyncio.run(run(p.parse_args().iid)), indent=2))
     print("Rebuild derived tables next: ./run_dbt.sh (or dbt build)")

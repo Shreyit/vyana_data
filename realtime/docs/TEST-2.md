@@ -37,7 +37,8 @@ In zsh, `.sim_devices*(N)` matches the default and named simulator profiles and 
 From `realtime/`, run:
 
 ```sh
-./scripts/up.sh
+./scripts/up.sh --sealed --infra
+export UV_ENV_FILE=.env   # in every terminal: gives the commands below the generated passwords
 ```
 
 The script prepares local certificates and dev keys, starts the Compose services, waits for their endpoints, and runs the bootstrap that creates the NATS stream, KV buckets, and QuestDB tables. Look for `Stack is up`. Successful bootstrap also runs through `uv`, so the following commands can use `--no-sync` to reuse that environment.
@@ -49,7 +50,7 @@ Open three terminal panes or tabs. Each should be in `realtime/`, which you can 
 | Pane | Command | What to look for |
 | --- | --- | --- |
 | Key service | `uv run --no-sync vyana-keyservice` | `key service ready`. After a reset, zero loaded keys is expected. |
-| Worker | `uv run --no-sync vyana-worker` | `decrypt worker ready`. Before the simulator starts, the counters stay at zero. |
+| Worker | `uv run --no-sync vyana-worker` | `worker ready (sealed mode)`. Before the simulator starts, the counters stay at zero. |
 | Simulator | `uv run --no-sync vyana-sim --phones 5` | Five registrations in the key-service pane and `ok` counts above zero in the worker pane. |
 
 `uv run` runs the selected program inside the project environment. `--phones 5` starts five simulated devices. Their heart-rate samples arrive every five simulated seconds, typically with two samples in each ten-second batch. Worker counters count batches.
@@ -66,7 +67,7 @@ LIMIT 15
 
 Run it twice about ten seconds apart. The newest timestamp should advance. `ts` is the reading time, `iid` is the device ID, and `hr_bpm` is the reading in beats per minute.
 
-Open [Grafana](http://localhost:3000/) with the local development login `admin` / `admin`. In **Dashboards → Vyana**, open **Live vitals** and **Pipeline health**. Both should populate while the simulator runs. A rejection-by-reason panel can show **No data** before a rejection series exists.
+Open [Grafana](http://localhost:3000/) with user `admin` and `VYANA_GRAFANA_PASSWORD` from `.env`. In **Dashboards → Vyana**, open **Live vitals** and **Pipeline health**. Both should populate while the simulator runs. A rejection-by-reason panel can show **No data** before a rejection series exists.
 
 ## 3. Backfill two days of history
 
