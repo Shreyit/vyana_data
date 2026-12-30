@@ -24,6 +24,16 @@ docker compose run --rm setup pair     # QR code for the phone
 
 Then open [Grafana](http://localhost:3000/) (`admin`, password in `.env`) and choose **Dashboards → Vyana**, or [QuestDB](http://localhost:9000/) for raw readings. Only HTTPS port 8443 is open to the network. Set `VYANA_BIND=127.0.0.1` in `.env` to close that too.
 
+### Before testing with a real phone
+
+A fresh install is ready as is. If this folder ran the earlier test setup (`up.sh` with the dev certificates), do this once first:
+
+1. `docker compose run --rm setup --force`: replaces the old dev certificate, whose key other users on the computer can read. It also issues a new upload token, so pair any phones again.
+2. Set `VYANA_BIND=0.0.0.0` in `.env` so the phone can reach port 8443 on this computer.
+3. `docker compose up -d --force-recreate`, then `docker compose run --rm setup pair` and scan the code.
+
+The full phone steps are in the [phone test](../docs/PHONE_TEST.md).
+
 ### Modes
 
 | `VYANA_MODE` | On the way to the server | On the server | Extra parts |
