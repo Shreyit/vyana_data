@@ -97,6 +97,37 @@ What the replay output means:
 
 The replay keeps its position (the watermark) in `.replay/<name>.json`. Delete that file, or use a new `--name`, to start over as a new install. To see the data on the Grafana dashboards as if it were live, add `--shift-to-now` with a new `--name`. To test from a phone on the same Wi-Fi, see the [phone test](../docs/PHONE_TEST.md).
 
+### Live simulation
+
+The capture above is real ring data, but it is one snapshot: no time passes. `vyana-live` adds time. It simulates a ring that keeps measuring and a phone that syncs on a timer, and sends everything through the same path as the app to the real server.
+
+```sh
+PAIR='vyana://pair?u=...'
+uv run vyana-live --pair "$PAIR" --name sim1 --days 1 --speed 300 --measure-every 5m
+```
+
+- `--days 1 --speed 300`: start 1 day ago and run 300 times faster (a day in about 5 minutes), then carry on in real time.
+- `--measure-every 5m`: how often the ring measures. Leave it out for 30 minutes, as the real ring.
+- `--sync-every 5m`: how often the phone syncs (default 5 minutes, the app's shortest setting).
+- `--offline 6h:3h`: the phone is out of range 6 hours into the run, for 3 hours.
+- Use a new `--name` for each run. Press Ctrl+C to stop; it prints the totals and the `iid`.
+
+Each line is one sync, for example `sent 134 (...) stored 9/9 rejected 0 in 30 ms`. The first sync sends the ring's whole memory (7 days).
+
+What the simulation checks and the capture can't:
+
+| Check | How to see it |
+| --- | --- |
+| Data keeps arriving at each sync | `select count() from vitals where iid = '<iid>'` goes up every 5 minutes |
+| Re-sent sleep and steps are not stored twice | The duplicate query in step 5 stays empty |
+| Delay from measurement to server | `select ts, received_at from vitals where iid = '<iid>' and metric = 'hr' order by ts desc`: at most one sync interval |
+| The current half hour's steps are updated, not added | The newest `steps` row keeps its `ts` while `count` rises |
+| Night: no steps, sleep arrives after waking | Lines start with `asleep`; sleep rows appear on the first sync after |
+| Phone offline, then catching up | With `--offline`, the gap fills in on the first sync back |
+
+What it doesn't check: the values are generated, not from a ring, so they say nothing about real readings, Bluetooth or the app on a phone. Use the capture for real data and a phone for the app.
+
+
 ### Development
 
 Tools on the host read the generated passwords from `.env`. Set this once per terminal:

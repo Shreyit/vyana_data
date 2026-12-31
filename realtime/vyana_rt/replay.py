@@ -102,9 +102,11 @@ def newest_ts(history: dict) -> int:
     return best
 
 
-def run(args) -> dict:
-    history = json.loads(Path(args.history).read_text())
-    if args.shift_to_now:
+def run(args, history: dict | None = None) -> dict:
+    """One sync. `history` is what the ring returned; without it, read args.history from disk."""
+    if history is None:
+        history = json.loads(Path(args.history).read_text())
+    if getattr(args, "shift_to_now", False):
         history = shift_history(history, int(time.time()) - 300 - newest_ts(history))
     state = load_state(args.name)
     dek = unb64(state["dek"])   # plain mode uses it only to hash the ring's MAC

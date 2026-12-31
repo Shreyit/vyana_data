@@ -26,6 +26,7 @@ vyana-archive = "vyana_rt.archiver:main"
 vyana-ingest = "vyana_rt.ingest:main"
 vyana-forget = "vyana_rt.forget:main"
 vyana-replay = "vyana_rt.replay:main"
+vyana-live = "vyana_rt.live:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.24"]
